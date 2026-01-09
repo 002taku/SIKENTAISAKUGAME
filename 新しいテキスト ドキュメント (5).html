@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quest of Science: Legend</title>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --screen-bg: #27ae60;
+            --msg-bg: #000;
+            --border: #fff;
+            --grid: 50px;
+        }
+
+        body {
+            background: var(--bg-color);
+            color: #fff;
+            font-family: 'DotGothic16', sans-serif;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* ゲーム機本体 */
+        .game-console {
+            width: 100%; max-width: 600px; height: 95vh;
+            background: #222; border-radius: 15px; padding: 20px;
+            box-sizing: border-box; display: flex; flex-direction: column;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6); border: 2px solid #555;
+            position: relative;
+        }
+
+        /* ステータス */
+        .status-bar {
+            background: #111; padding: 5px 15px; border: 2px solid #7f8c8d;
+            border-radius: 5px; margin-bottom: 10px; display: flex;
+            justify-content: space-between; font-size: 16px; color: #f1c40f;
+        }
+
+        /* 画面エリア */
+        .screen-container {
+            flex: 1; background: var(--screen-bg); border: 4px solid #000;
+            position: relative; overflow: hidden; border-radius: 4px;
+        }
+
+        /* マップ */
+        #game-map {
+            position: absolute; top: 0; left: 0; width: 800px; height: 800px;
+            transition: transform 0.2s cubic-bezier(0.1, 0.5, 0.5, 1);
+            background-image: radial-gradient(#2ecc71 10%, transparent 11%);
+            background-size: 20px 20px;
+        }
+
+        /* オブジェクト共通 */
+        .obj {
+            width: var(--grid); height: var(--grid); position: absolute;
+            display: flex; justify-content: center; align-items: center; z-index: 5;
+        }
+
+        /* 勇者 */
+        .hero { z-index: 20; transition: top 0.15s linear, left 0.15s linear; }
+        .hero svg { width: 90%; height: 90%; filter: drop-shadow(2px 2px 0 rgba(0,0,0,0.5)); animation: idle 1s infinite alternate; }
+        
+        /* 1. 海賊の宝箱 (SVG) */
+        .chest svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.5)); transition: transform 0.2s; }
+        .chest.active { animation: bounce 0.8s infinite; cursor: pointer; }
+        .chest.active svg { filter: drop-shadow(0 0 5px gold); }
+        /* 開いた状態の制御はJSでpathを変更する */
+
+        /* 城 */
+        .castle { font-size: 45px; }
+        .castle::before { content: '🏰'; filter: grayscale(1); opacity: 0.6; }
+        .castle.active::before { filter: grayscale(0); opacity: 1; animation: pulse 1.5s infinite; cursor: pointer; }
+
+        /* 木 */
+        .tree { font-size: 30px; opacity: 0.9; pointer-events: none; }
+        .tree::before { content: '🌲'; filter: drop-shadow(1px 1px 0 #145a32); }
+
+        /* メッセージ */
+        .message-box {
+            height: 120px; background: var(--msg-bg); border: 3px double var(--border);
+            border-radius: 5px; margin-top: 10px; padding: 10px; font-size: 15px;
+            line-height: 1.5; overflow-y: auto; white-space: pre-wrap;
+            box-shadow: inset 0 0 10px #222;
+        }
+
+        /* コントローラー */
+        .controls {
+            display: flex; justify-content: space-between; align-items: center;
+            padding-top: 15px; height: 110px;
+        }
+        .d-pad { position: relative; width: 100px; height: 100px; }
+        .btn {
+            position: absolute; background: #34495e; width: 34px; height: 34px;
+            border: 1px solid #2c3e50; border-radius: 4px; cursor: pointer;
+            color: #bbb; display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 3px 0 #1a252f;
+        }
+        .btn:active { transform: translateY(3px); box-shadow: none; background: #2c3e50; }
+        .btn-up { top: 0; left: 33px; } .btn-down { bottom: 0; left: 33px; }
+        .btn-left { top: 33px; left: 0; } .btn-right { top: 33px; right: 0; }
+        .action-btn {
+            width: 70px; height: 70px; background: #c0392b; border-radius: 50%;
+            border: 4px solid #922b21; color: white; font-weight: bold; cursor: pointer;
+            display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 5px 0 #7b241c; font-size: 16px;
+        }
+        .action-btn:active { transform: translateY(5px); box-shadow: none; }
+
+        /* モーダル */
+        .modal-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 100; display: none;
+            justify-content: center; align-items: center; flex-direction: column;
+        }
+
+        /* クイズ */
+        .quiz-container { width: 85%; background: #000088; border: 3px solid #fff; padding: 20px; border-radius: 8px; }
+        .option {
+            background: rgba(255,255,255,0.1); border: 1px solid transparent; 
+            margin: 8px 0; padding: 10px; cursor: pointer;
+        }
+        .option:hover { background: rgba(255,255,255,0.3); border-color: #fff; }
+
+        /* 戦闘 */
+        .battle-view {
+            width: 100%; height: 100%; background: #2c0000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .boss-img { font-size: 120px; animation: float 3s infinite ease-in-out; filter: drop-shadow(0 0 10px red); }
+        
+        /* 2. ボスHP表示 */
+        .hp-container { text-align: center; width: 80%; margin: 10px auto; }
+        .hp-text { color: #fff; font-size: 14px; margin-bottom: 5px; font-family: monospace; }
+        .hp-bar-frame { width: 100%; height: 20px; background: #444; border: 2px solid #fff; position: relative; }
+        .hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #e74c3c, #f1c40f); transition: width 0.2s; }
+
+        /* 3. クリア演出 */
+        .victory-text { 
+            font-size: 60px; color: gold; text-shadow: 0 0 20px orangered; 
+            animation: popIn 0.5s forwards; display: none; 
+        }
+        .flash { animation: flashScreen 1s ease-out; }
+        
+        /* 4. スタートに戻るボタン */
+        .restart-btn {
+            margin-top: 30px; padding: 15px 30px; background: #fff; color: #000;
+            border: 4px solid gold; font-family: inherit; font-size: 18px; font-weight: bold;
+            cursor: pointer; display: none; animation: fadeIn 2s;
+        }
+        .restart-btn:hover { background: #eee; }
+
+        /* アニメーション定義 */
+        @keyframes idle { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+        @keyframes bounce { 0%,100% {transform:translateY(0);} 50% {transform:translateY(-10px);} }
+        @keyframes pulse { 0%,100% {transform:scale(1);} 50% {transform:scale(1.1);} }
+        @keyframes float { 0%,100% {transform:translateY(0);} 50% {transform:translateY(-20px);} }
+        @keyframes popIn { 0% {transform:scale(0) rotate(-360deg);} 80% {transform:scale(1.2);} 100% {transform:scale(1) rotate(0deg);} }
+        @keyframes flashScreen { 0% {background:white; opacity:1;} 100% {background:transparent; opacity:1;} }
+        @keyframes fadeIn { from {opacity:0;} to {opacity:1;} }
+
+        /* アイテム獲得 */
+        .item-icon { font-size: 80px; margin: 20px; animation: rotateItem 3s infinite linear; filter: drop-shadow(0 0 10px gold); }
+        @keyframes rotateItem { 0% {transform:rotate(-10deg);} 50% {transform:rotate(10deg);} 100% {transform:rotate(-10deg);} }
+    </style>
+</head>
+<body>
+
+<div class="game-console">
+    <div class="modal-overlay" id="start-screen" style="display:flex;" onclick="game.start()">
+        <h1 style="font-size:40px; color:#f1c40f; text-shadow:3px 3px #c0392b;">Quest of Science</h1>
+        <p>画面をクリックしてスタート</p>
+        <div style="font-size:60px;">⚔️</div>
+    </div>
+
+    <div class="status-bar">
+        <span>LV: <b id="disp-lv">1</b></span>
+        <span>装備: <b id="disp-items">0</b>/12</span>
+    </div>
+
+    <div class="screen-container">
+        <div id="game-map">
+            <div id="hero" class="obj hero">
+                <svg viewBox="0 0 24 24" fill="none"><rect x="9" y="8" width="6" height="8" fill="#3498db"/><rect x="9" y="3" width="6" height="5" fill="#f1c40f"/><rect x="9" y="3" width="6" height="2" fill="#e74c3c"/><rect x="9" y="16" width="2" height="4" fill="#2c3e50"/><rect x="13" y="16" width="2" height="4" fill="#2c3e50"/><rect x="16" y="8" width="2" height="10" fill="#bdc3c7"/><rect x="15" y="14" width="4" height="2" fill="#7f8c8d"/><rect x="6" y="10" width="2" height="6" fill="#f39c12"/></svg>
+            </div>
+        </div>
+
+        <div class="modal-overlay" id="quiz-modal">
+            <div class="quiz-container">
+                <h3 id="quiz-q" style="border-bottom:1px solid #fff; padding-bottom:10px;">問題</h3>
+                <div id="quiz-options"></div>
+                <div id="quiz-msg" style="color:#e74c3c; min-height:1.2em; margin-top:10px; font-weight:bold;"></div>
+            </div>
+        </div>
+
+        <div class="modal-overlay" id="item-modal" onclick="game.closeItemModal()">
+            <div style="text-align:center; animation:popIn 0.5s;">
+                <h2 style="color:#fff;">GET ITEM!</h2>
+                <div class="item-icon" id="get-item-icon"></div>
+                <div id="get-item-name" style="font-size:24px; color:gold; font-weight:bold;"></div>
+                <p style="color:#ccc; font-size:12px; margin-top:20px;">(クリックして進む)</p>
+            </div>
+        </div>
+
+        <div class="modal-overlay" id="battle-modal" style="background:#2c0000;">
+            <div class="battle-view" id="battle-view-inner">
+                <div id="flash-layer" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;"></div>
+                
+                <div class="boss-img">🐉</div>
+                <h2 style="color:red; text-shadow:2px 2px #000; margin:10px;">紅蓮の古龍</h2>
+                
+                <div class="hp-container" id="hp-container">
+                    <div class="hp-text">HP: <span id="hp-val">120</span> / 120</div>
+                    <div class="hp-bar-frame"><div id="boss-hp" class="hp-bar"></div></div>
+                </div>
+
+                <div id="battle-log" style="margin-top:20px; color:#fff; font-size:14px; height:30px;"></div>
+
+                <div id="victory-logo" class="victory-text">VICTORY</div>
+                
+                <button id="restart-btn" class="restart-btn" onclick="game.reset()">タイトルへ戻る</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="message-box" id="msg-box"></div>
+
+    <div class="controls">
+        <div class="d-pad">
+            <button class="btn btn-up" onmousedown="game.move(0, -1)" ontouchstart="game.move(0, -1)">▲</button>
+            <button class="btn btn-left" onmousedown="game.move(-1, 0)" ontouchstart="game.move(-1, 0)">◀</button>
+            <button class="btn btn-right" onmousedown="game.move(1, 0)" ontouchstart="game.move(1, 0)">▶</button>
+            <button class="btn btn-down" onmousedown="game.move(0, 1)" ontouchstart="game.move(0, 1)">▼</button>
+        </div>
+        <button class="action-btn" onclick="game.action()">A</button>
+    </div>
+</div>
+
+<script>
+    const quizData = [
+        { q: "血糖濃度が常に高い状態になる病気Xは？", opts: ["糖尿病", "腎臓病", "熱中症", "脱水症"], a: 0, item: "インスリンの剣", icon: "🗡️" },
+        { q: "血糖濃度を下げるホルモンYは？", opts: ["グルカゴン", "セロトニン", "インスリン", "メラトニン"], a: 2, item: "ホルモンの盾", icon: "🛡️" },
+        { q: "血糖値管理のために運動が良い理由は？", opts: ["筋肉増強", "糖の消費促進", "体温上昇", "心拍上昇"], a: 1, item: "代謝のブーツ", icon: "👢" },
+        { q: "病原体が増殖し症状が出ることを？", opts: ["アレルギー", "自己免疫疾患", "感染症", "生活習慣病"], a: 2, item: "抗体の鎧", icon: "🧥" },
+        { q: "抗体をつくるリンパ球は？", opts: ["T細胞", "B細胞", "マクロファージ", "NK細胞"], a: 1, item: "B細胞の弓", icon: "🏹" },
+        { q: "抗体と結合する物質は？", opts: ["抗原", "ワクチン", "血清", "酵素"], a: 0, item: "認識の兜", icon: "🪖" },
+        { q: "無害な物質への過剰反応は？", opts: ["炎症", "拒絶反応", "予防接種", "アレルギー"], a: 3, item: "過敏の腕輪", icon: "🧿" },
+        { q: "DNAの構造は？", opts: ["一重らせん", "二重らせん", "三重らせん", "平面"], a: 1, item: "二重らせんの槍", icon: "🧬" },
+        { q: "遺伝情報の一方向の流れを？", opts: ["バイオテク", "ゲノム編集", "セントラルドグマ", "組換え"], a: 2, item: "ドグマの巻物", icon: "📜" },
+        { q: "プレートの動きによる変動説は？", opts: ["大陸移動説", "プレートテクトニクス", "プルーム説", "海洋底拡大"], a: 1, item: "大地のハンマー", icon: "🔨" },
+        { q: "南海トラフに沈み込むプレートは？", opts: ["太平洋", "北米", "ユーラシア", "フィリピン海"], a: 3, item: "海溝の杖", icon: "🪄" },
+        { q: "日本海溝に沈み込むプレートは？", opts: ["太平洋", "北米", "ユーラシア", "フィリピン海"], a: 0, item: "沈み込みの指輪", icon: "💍" }
+    ];
+
+    const game = {
+        x: 1, y: 1, stage: 0, items: [], mode: 'title', mapData: {}, grid: 50,
+        
+        start: function() {
+            document.getElementById('start-screen').style.display = 'none';
+            this.mode = 'map';
+            this.initMap();
+            this.addMsg("勇者は森に降り立った。\n光る宝箱を開けて装備を集めよう。");
+            this.updateView();
+            window.addEventListener('keydown', this.handleKey.bind(this));
+        },
+
+        initMap: function() {
+            const mapEl = document.getElementById('game-map');
+            // 木
+            for(let i=0; i<40; i++) {
+                let tx = Math.floor(Math.random()*16), ty = Math.floor(Math.random()*16);
+                if(tx<3 && ty<3) continue; if(tx===12 && ty===12) continue;
+                const tree = document.createElement('div');
+                tree.className = 'obj tree';
+                tree.style.left = (tx * this.grid) + 'px';
+                tree.style.top = (ty * this.grid) + 'px';
+                mapEl.appendChild(tree);
+            }
+            // 宝箱
+            const path = [{x:3,y:1},{x:5,y:1},{x:7,y:2},{x:9,y:3},{x:10,y:5},{x:9,y:7},{x:7,y:8},{x:5,y:9},{x:3,y:9},{x:2,y:7},{x:2,y:5},{x:4,y:4}];
+            quizData.forEach((d, i) => {
+                const p = path[i] || {x:i, y:12};
+                this.createObj('chest', p.x, p.y, i);
+            });
+            this.createObj('castle', 12, 12, 999);
+        },
+
+        // 1. 海賊の宝箱SVG生成
+        createObj: function(type, x, y, id) {
+            const el = document.createElement('div');
+            el.className = `obj ${type}`;
+            el.id = `obj-${id}`;
+            el.style.left = (x * this.grid) + 'px';
+            el.style.top = (y * this.grid) + 'px';
+            
+            if(type === 'chest') {
+                // 海賊箱SVG: 木の箱 + 金のバンド + 鍵穴
+                el.innerHTML = `
+                <svg viewBox="0 0 24 24">
+                    <path d="M2 12 H22 V20 Q22 22 20 22 H4 Q2 22 2 20 Z" fill="#8d6e63" stroke="#3e2723" stroke-width="1"/>
+                    <path class="lid" d="M2 12 Q12 2 22 12 Z" fill="#8d6e63" stroke="#3e2723" stroke-width="1"/>
+                    <rect x="11" y="14" width="2" height="3" fill="#000"/>
+                    <path d="M2 12 H22" stroke="#f1c40f" stroke-width="2"/>
+                    <path d="M11 6 V18 M13 6 V18" stroke="#f1c40f" stroke-width="1" fill="none"/>
+                </svg>`;
+            }
+            
+            document.getElementById('game-map').appendChild(el);
+            this.mapData[`${x},${y}`] = { type, id };
+        },
+
+        move: function(dx, dy) {
+            if(this.mode !== 'map') return;
+            const nx = this.x + dx, ny = this.y + dy;
+            if(nx < 0 || ny < 0 || nx > 15 || ny > 15) return;
+            this.x = nx; this.y = ny;
+            this.updateView();
+        },
+
+        updateView: function() {
+            const hero = document.getElementById('hero');
+            const map = document.getElementById('game-map');
+            hero.style.left = (this.x * this.grid) + 'px';
+            hero.style.top = (this.y * this.grid) + 'px';
+            const cx = 300 - (this.x * this.grid), cy = 250 - (this.y * this.grid);
+            map.style.transform = `translate(${cx}px, ${cy}px)`;
+
+            for(let i=0; i<quizData.length; i++) {
+                const el = document.getElementById(`obj-${i}`);
+                el.classList.remove('active');
+                if(i === this.stage) el.classList.add('active');
+                if(i < this.stage) {
+                    el.classList.add('opened');
+                    // 箱が開く見た目へ変更（フタをずらす）
+                    const lid = el.querySelector('.lid');
+                    if(lid) lid.setAttribute("transform", "translate(0, -5) rotate(-10)");
+                }
+            }
+            if(this.stage >= quizData.length) document.getElementById('obj-999').classList.add('active');
+        },
+
+        action: function() {
+            if(this.mode !== 'map') return;
+            const target = this.mapData[`${this.x},${this.y}`];
+            if(!target) { this.addMsg("足元には何もない。"); return; }
+            if(target.type === 'chest') {
+                if(target.id === this.stage) this.startQuiz(target.id);
+                else if(target.id < this.stage) this.addMsg("中身はもう空っぽだ。");
+                else this.addMsg("封印されている。光る箱を探せ。");
+            } else if(target.type === 'castle') {
+                if(this.stage >= quizData.length) this.startBattle();
+                else this.addMsg("城の扉は固く閉ざされている。");
+            }
+        },
+
+        startQuiz: function(id) {
+            this.mode = 'quiz';
+            const d = quizData[id];
+            document.getElementById('quiz-modal').style.display = 'flex';
+            document.getElementById('quiz-q').textContent = `Q${id+1}. ${d.q}`;
+            const opts = document.getElementById('quiz-options');
+            opts.innerHTML = '';
+            document.getElementById('quiz-msg').textContent = '';
+            d.opts.forEach((o, i) => {
+                const div = document.createElement('div');
+                div.className = 'option'; div.textContent = o;
+                div.onclick = () => {
+                    if(i === d.a) this.resolveQuiz(d);
+                    else document.getElementById('quiz-msg').textContent = "ミス！ダメージを受けた！";
+                };
+                opts.appendChild(div);
+            });
+        },
+
+        resolveQuiz: function(d) {
+            document.getElementById('quiz-modal').style.display = 'none';
+            this.items.push(d); this.stage++;
+            this.mode = 'item';
+            document.getElementById('item-modal').style.display = 'flex';
+            document.getElementById('get-item-icon').textContent = d.icon;
+            document.getElementById('get-item-name').textContent = d.item;
+            document.getElementById('disp-items').textContent = this.items.length;
+            document.getElementById('disp-lv').textContent = this.items.length + 1;
+        },
+
+        closeItemModal: function() {
+            document.getElementById('item-modal').style.display = 'none';
+            this.mode = 'map';
+            this.updateView();
+            this.addMsg(`${this.items[this.items.length-1].item}を手に入れた！`);
+        },
+
+        startBattle: function() {
+            this.mode = 'battle';
+            document.getElementById('battle-modal').style.display = 'flex';
+            this.addMsg("紅蓮の古龍が現れた！");
+            
+            let hp = 120;
+            let turn = 0;
+            const log = document.getElementById('battle-log');
+            const hpBar = document.getElementById('boss-hp');
+            const hpVal = document.getElementById('hp-val');
+
+            setTimeout(() => {
+                const interval = setInterval(() => {
+                    if(turn >= this.items.length) {
+                        clearInterval(interval);
+                        this.finishGame();
+                        return;
+                    }
+                    const item = this.items[turn];
+                    hp -= 10;
+                    hpBar.style.width = Math.max(0, (hp/120)*100) + "%";
+                    // 2. HP数値更新
+                    hpVal.textContent = Math.max(0, hp);
+                    log.textContent = `勇者の攻撃！${item.icon}！`;
+                    turn++;
+                }, 800);
+            }, 1000);
+        },
+
+        // 3. & 4. クリア演出とリセット
+        finishGame: function() {
+            const hpContainer = document.getElementById('hp-container');
+            const bossImg = document.querySelector('.boss-img');
+            const victoryLogo = document.getElementById('victory-logo');
+            const restartBtn = document.getElementById('restart-btn');
+            const flash = document.getElementById('flash-layer');
+
+            // 撃破演出
+            flash.classList.add('flash');
+            setTimeout(() => {
+                bossImg.style.display = 'none'; // ボス消滅
+                hpContainer.style.display = 'none'; // HPバー消去
+                document.getElementById('battle-log').textContent = "";
+                
+                victoryLogo.style.display = 'block'; // VICTORY表示
+                this.addMsg("古龍を倒した！世界に平和が戻った！");
+
+                // スタートに戻るボタン表示
+                restartBtn.style.display = 'block';
+            }, 500);
+        },
+
+        // 4. リセット機能
+        reset: function() {
+            location.reload(); // 一番確実なリロードで対応
+        },
+
+        handleKey: function(e) {
+            if(this.mode !== 'map') return;
+            const k = e.key;
+            if(k === 'ArrowUp') this.move(0, -1);
+            if(k === 'ArrowDown') this.move(0, 1);
+            if(k === 'ArrowLeft') this.move(-1, 0);
+            if(k === 'ArrowRight') this.move(1, 0);
+            if(k === ' ' || k === 'Enter') this.action();
+        },
+        addMsg: function(t) {
+            const b = document.getElementById('msg-box');
+            b.textContent = t; b.scrollTop = b.scrollHeight;
+        }
+    };
+</script>
+</body>
+</html>
